@@ -2,6 +2,8 @@ import Button from '../../components/Button'
 import AdminStatus from './AdminStatus'
 import { PRIORITIES } from '../../utils/queueRules'
 
+const STATUSES = ['Open', 'Paused', 'Closed']
+
 function ServiceManagement({ services, selectedService, selectedServiceId, draft, editing, onOpenEditor, onDraftChange, onSave, onCancel, onDelete }) {
   return (
     <>
@@ -60,6 +62,18 @@ function ServiceManagement({ services, selectedService, selectedServiceId, draft
                 ))}
               </div>
               <p className="admin-muted">High-priority services are listed first; within a priority, the queue with the longest-waiting person comes first.</p>
+            </fieldset>
+            <fieldset className="priority-field">
+              <legend>Status</legend>
+              <div className="priority-options">
+                {STATUSES.map((status) => (
+                  <label key={status}>
+                    <input type="radio" name="status" value={status} checked={draft.status === status} onChange={() => onDraftChange('status', status)} />
+                    {status}
+                  </label>
+                ))}
+              </div>
+              <p className="admin-muted">Open takes new people. Paused keeps the line but stops new joins. Closed stops new joins for today.</p>
             </fieldset>
             <div className="admin-field-grid">
               <label className="field admin-field"><span>Opens</span><input type="time" required value={draft.opens} onChange={(event) => onDraftChange('opens', event.target.value)} /></label>

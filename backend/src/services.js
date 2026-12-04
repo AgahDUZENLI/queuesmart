@@ -13,7 +13,7 @@ const { checkText, checkWholeNumber, checkOneOf, checkTime, checkTrueFalse, find
 const STATUSES = ['Open', 'Paused', 'Closed']
 
 // Used when a new service leaves out one of the optional fields
-const DEFAULTS = { maxInLine: 25, status: 'Closed', opens: '09:00', closes: '16:30', appointments: false }
+const DEFAULTS = { maxInLine: 25, status: 'Open', opens: '09:00', closes: '16:30', appointments: false }
 
 // Copies only the service fields from a request body, so clients can't set
 // things like `id`

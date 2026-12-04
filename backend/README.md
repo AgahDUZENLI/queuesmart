@@ -104,7 +104,7 @@ Each service belongs to the place of the admin who created it. Admins can only c
 | `duration` | required whole number of minutes, 1–480 | |
 | `priority` | required: `Low`, `Normal` or `High` | |
 | `maxInLine` | whole number, 1–500 | `25` |
-| `status` | `Open`, `Paused` or `Closed` | `Closed` |
+| `status` | `Open`, `Paused` or `Closed` | `Open` |
 | `opens`, `closes` | `HH:MM` time; closes must be after opens | `09:00`, `16:30` |
 | `appointments` | `true` / `false` | `false` |
 

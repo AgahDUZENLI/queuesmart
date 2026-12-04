@@ -16,7 +16,7 @@ const emptyService = {
   duration: '',
   maxInLine: 25,
   priority: 'Normal',
-  status: 'Closed',
+  status: 'Open',
   opens: '09:00',
   closes: '16:30',
   appointments: false,
