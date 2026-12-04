@@ -587,3 +587,26 @@ form {
   width: auto;
   padding: 0 20px;
 }
+
+/* ===== Check-in (CheckInPanel) ===== */
+.check-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.check-in span { color: var(--gray); }
+.check-in-urgent { border: 2px solid var(--red); }
+.check-in-urgent strong { color: var(--red); font-size: 17px; }
+.check-in-done { border-color: var(--green); flex-direction: row; align-items: baseline; }
+.check-in-done strong { color: var(--green); }
+.check-in .qr-scanner { width: 100%; }
+
+/* Admin: check-in state of the person being served / waiting */
+.check-in-badge { color: var(--green); font-weight: 600; }
+.check-in-waiting { color: var(--red); font-weight: 600; }

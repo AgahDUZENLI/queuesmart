@@ -1,5 +1,6 @@
 import Button from '../../components/Button'
 import AdminStatus from './AdminStatus'
+import CheckInStatus from './CheckInStatus'
 import { PRIORITIES } from '../../utils/queueRules'
 import { clockTime } from '../../utils/time'
 
@@ -41,7 +42,7 @@ function AllServiceQueues({ services, onManageService }) {
   ))
 }
 
-function QueueManagement({ services, selectedService, showAllQueues, nowServing, onSelectService, onUpdateService, onServeNext, onComplete, onNoShow, onMoveQueue, onUpdatePriority, onRemoveFromQueue, onCreateService }) {
+function QueueManagement({ services, selectedService, showAllQueues, nowServing, onSelectService, onUpdateService, onServeNext, onComplete, onNoShow, onArrived, onMoveQueue, onUpdatePriority, onRemoveFromQueue, onCreateService }) {
   if (services.length === 0) {
     return (
       <section className="empty-admin-state">
@@ -100,7 +101,8 @@ function QueueManagement({ services, selectedService, showAllQueues, nowServing,
           <div className="serving-person">
             <p className="admin-muted">{nowServing ? 'Now serving' : 'No one is being served'}</p>
             {nowServing && <p><strong>{nowServing.ticket}</strong><span>{nowServing.name}</span></p>}
-            {nowServing && <p className="admin-muted">Started {clockTime(nowServing.startedAt)}</p>}
+            {nowServing && <p className="admin-muted">{nowServing.checkInDeadline ? 'Called' : 'Started'} {clockTime(nowServing.startedAt)}</p>}
+            {nowServing && <CheckInStatus serving={nowServing} onArrived={onArrived} />}
           </div>
           <div className="serving-actions">
             <Button variant="secondary" disabled={!nowServing} onClick={onNoShow}>No-show</Button>
@@ -119,7 +121,7 @@ function QueueManagement({ services, selectedService, showAllQueues, nowServing,
           </div>
           <div className="admin-table-wrap">
             <table className="admin-table queue-table">
-              <thead><tr><th>#</th><th>Ticket</th><th>Name</th><th>Priority</th><th>Waiting</th><th><span className="sr-only">Queue actions</span></th></tr></thead>
+              <thead><tr><th>#</th><th>Ticket</th><th>Name</th><th>Priority</th><th>Waiting</th><th>Checked in</th><th><span className="sr-only">Queue actions</span></th></tr></thead>
               <tbody>
                 {selectedService.queue.map((person, index) => (
                   <tr key={person.id}>
@@ -131,6 +133,7 @@ function QueueManagement({ services, selectedService, showAllQueues, nowServing,
                       </select>
                     </td>
                     <td>{person.waiting} min</td>
+                    <td>{person.checkedInAt ? <span className="check-in-badge">✓ {clockTime(person.checkedInAt)}</span> : <span className="admin-muted">Not yet</span>}</td>
                     <td className="queue-actions">
                       <button
                         type="button"
@@ -148,7 +151,7 @@ function QueueManagement({ services, selectedService, showAllQueues, nowServing,
                     </td>
                   </tr>
                 ))}
-                {selectedService.queue.length === 0 && <tr><td className="empty-queue" colSpan="6">No one is waiting in this queue.</td></tr>}
+                {selectedService.queue.length === 0 && <tr><td className="empty-queue" colSpan="7">No one is waiting in this queue.</td></tr>}
               </tbody>
             </table>
           </div>

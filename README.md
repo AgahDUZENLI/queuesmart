@@ -25,6 +25,7 @@ Many organizations struggle with long queues and poor visibility into wait times
 ## Smart Features
 
 - **Wait estimates that learn.** Each service starts the day at the admin's set duration, then uses the average of today's last 5 real visits (time from "Call next" to "Done"). A 15-minute service whose visits actually take 9 minutes gets shorter, more accurate estimates within the day. Estimates also count down while the current person is being served.
+- **Check-in by QR code.** Join from anywhere, but check in by scanning the QR code at the desk, which opens once you are 5 or fewer people from the front. If you are called before checking in you have 2 minutes to scan it, otherwise you become a no-show and the next person is called, so staff never wait for someone who is not there.
 - **Priority-based queue handling.** High priority services and the longest-waiting queues are listed first for staff, and High priority tickets are served before Normal ones within a queue.
 
 ## Tech Stack
@@ -63,7 +64,7 @@ To start over with an empty database: `docker compose down -v && docker compose 
 
 The backend runs on Houston time (`TZ=America/Chicago` in `docker-compose.yml`). That decides what "today" means for wait estimates and report date filters. After changing it, run `docker compose up -d backend`.
 
-**Demo accounts** (password `demo-pass-123` for all): admin `admin@queuesmart.test`; users `user@queuesmart.test` (Maya Robinson), `user2@queuesmart.test`, `user3@queuesmart.test`, `user4@queuesmart.test`. The sign-in pages have "Sign in as demo" buttons. Join codes: `123456` (Student Services Center), `234567` (Main Street Tire Shop), `345678` (Eastside Health Clinic). The seed adds 17 more users; see [Example data](./backend/README.md#example-data-seed).
+**Demo accounts** (password `demo-pass-123` for all): admin `admin@queuesmart.test`; users `user@queuesmart.test` (Maya Robinson), `user2@queuesmart.test`, `user3@queuesmart.test`, `user4@queuesmart.test`. The sign-in pages have "Sign in as demo" buttons. Join codes: `123456` (Student Services Center), `234567` (Main Street Tire Shop), `345678` (Eastside Health Clinic). The seed adds 20 more users; see [Example data](./backend/README.md#example-data-seed).
 
 ## Team
 

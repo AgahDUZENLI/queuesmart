@@ -183,7 +183,8 @@ describe('database-backed queue lifecycle', () => {
       "SELECT id, started_at FROM queue_entry WHERE status = 'serving'",
     )
     const startedAt = new Date(Date.now() - 10 * 60000).toISOString()
-    await db.query('UPDATE queue_entry SET started_at = $2 WHERE id = $1', [entries[0].id, startedAt])
+    // Checked in, so the 2-minute check-in limit does not end the visit
+    await db.query('UPDATE queue_entry SET started_at = $2, checked_in_at = $2 WHERE id = $1', [entries[0].id, startedAt])
     expect((await request(app).get('/api/queues/me').set(otherUserAuth)).body.ticket.estimatedWaitMinutes).toBe(5)
     expect((await request(app).get(`/api/services?placeId=${placeId}`)).body.services[0].wait).toBe(20)
     // Admins get the raw start time; the browser formats it in the viewer's time zone

@@ -104,7 +104,8 @@ describe('notifications', () => {
       expect.arrayContaining([
         expect.objectContaining({
           type: 'Queue update',
-          message: 'You joined Advising. You are 1st in line.',
+          // The other user is being served, so they count as ahead (same as the dashboard)
+          message: 'You joined Advising. You are 2nd in line.',
           read: false,
         }),
       ])
@@ -126,7 +127,7 @@ describe('notifications', () => {
       .set(adminAuth)
 
     expect(await messages(userAuth)).toContain(
-      "It's your turn at Advising."
+      "It's your turn at Advising. Scan the QR code at the desk within 2 minutes to check in, or you will be marked as a no-show."
     )
 
     expect(await messages(otherUserAuth)).not.toContain(next)

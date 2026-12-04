@@ -116,6 +116,13 @@ function useUserQueue() {
     loadNotifications()
   }
 
+  // Scanned the place's QR code at the desk
+  async function checkIn(code) {
+    const result = await api.checkIn(code)
+    setTicket(toTicket(result.ticket))
+    loadNotifications()
+  }
+
   async function leave() {
     if (!ticket) return
     setQueueError('')
@@ -174,7 +181,7 @@ function useUserQueue() {
 
   return {
     places, services, ticket, service, place, minutesLeft, history, notifications, pickedPlaceId, placeError,
-    queueError, lastOutcome, join, leave, markAsRead, setPickedPlaceId, loadPlaces, addPlace, removePlace,
+    queueError, lastOutcome, join, leave, checkIn, markAsRead, setPickedPlaceId, loadPlaces, addPlace, removePlace,
   }
 }
 

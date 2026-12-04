@@ -24,14 +24,14 @@ For demos and reports, load six weeks of realistic queue history at the Student 
 docker compose exec backend npm run seed   # or: cd backend && npm run seed
 ```
 
-It adds 17 more users (all with password `demo-pass-123`, emails like `liam@queuesmart.test`) and about 700 tickets: weekdays only, busier Mondays, served visits, no-shows, people who left, and tickets removed by staff. It also fills the live queues right now (someone being served at Academic Advising with a line behind them). It runs once; to start over, run `docker compose down -v && docker compose up -d` (this wipes the database) and seed again. The data is generated from a fixed random seed, with dates relative to today.
+It adds 20 more users (all with password `demo-pass-123`, emails like `liam@queuesmart.test`) and about 700 tickets: weekdays only, busier Mondays, served visits, no-shows, people who left, and tickets removed by staff. It also fills the live queues right now: people waiting at Academic Advising, Financial Aid, Registrar and Counseling Intake (someone being served at the first two), plus the clinic and the tire shop. Every demo user is already in a line, with their "You joined" notification: Maya at Academic Advising, Jordan at Financial Aid, Priya at Counseling Intake and Sam at the tire shop. To show joining live, create a new account or leave the current line first. People being served and everyone else near the front are checked in; the demo users are not, so checking in can be shown live. It runs once; to start over, run `docker compose down -v && docker compose up -d` (this wipes the database) and seed again. The data is generated from a fixed random seed, with dates relative to today.
 
 Deliberate edge cases, so reports and the UI get tested properly (full list at the top of `src/seed.js`):
 
 | Edge case | Where to see it |
 |---|---|
 | Names with an apostrophe, accents, quotes and a comma (`Liam O'Connor`, `José Núñez`, `Chris "CJ" Johnson`, `Robert Davis, Jr.`) | Reports → Customers, and the CSV (quoted correctly) |
-| Noah Kim registered but never joined; Zoe Patel only visited the clinic and tire shop | Neither appears in the campus report |
+| Noah Kim registered but never joined; Zoe Patel, Ava Rossi, Lucas Brown and Mia Wong only use the clinic and tire shop | Neither appears in the campus report |
 | Jordan Lee visits constantly; Ethan Brooks keeps not showing up; Sofia Martinez keeps leaving | Reports → Customers |
 | Financial Aid deadline-day rush: waits over 4 hours, people still waiting at closing removed | Reports → Queue history, filtered to Financial Aid |
 | 0-minute waits, 1-minute visits, Counseling visits over an hour | Reports → Queue history |
@@ -121,6 +121,8 @@ Users join an open service with `POST /api/queues/:serviceId/join`, view their a
 Service, queue, and ticket data is persisted in the `service`, `queue`, and `queue_entry` tables defined in `db/schema.sql`. Deleting a service is a soft delete so completed tickets remain available in history; active tickets are marked `removed`.
 
 Admins can view queues at their place with `GET /api/queues/mine`, call the next person with `POST /api/queues/:serviceId/next`, complete the current ticket with `POST /api/queues/:serviceId/complete`, and mark a no-show with `POST /api/queues/:serviceId/no-show`. Waiting tickets can be reprioritized or reordered within their priority group with `PATCH /api/queues/:serviceId/tickets/:ticketId`, using `{ "priority": "High" }` or `{ "position": 1 }`. New tickets default to `Normal`; equal-priority tickets are served in arrival order.
+
+**Check-in.** Users check in by scanning the place's QR code at the desk: `POST /api/queues/check-in` with `{ "code": "123456" }` (the code inside the QR link; opening the QR link while in line there does this too). It is allowed once 5 or fewer people are ahead (409 otherwise; 400 for another place's code). Someone called with `/next` before checking in has 2 minutes to scan: `GET /api/queues/me` and `GET /api/queues/mine` return the `checkInDeadline`, and when it passes the ticket becomes a `no-show`, the person is notified and the next person is called (checked every 10 seconds by the server and before every queue read). Checking in after being called restarts the visit clock, so wait estimates only count time at the desk. Staff can check in the person being served themselves with `POST /api/queues/:serviceId/arrived`.
 
 Wait estimates use the rule `people ahead × minutes per person`. Minutes per person starts each day as the service's `duration` and learns from real visits: it is the average of today's last 5 served visits (time from "Call next" to "Done"), with the set `duration` filling in until 5 visits exist today. Visits from earlier days are ignored, so every morning starts again from the admin's number. No-shows and people who left are not measured.
 

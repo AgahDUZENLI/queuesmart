@@ -83,6 +83,8 @@ export const leaveQueue = (ticketId) => request('DELETE', `/api/queues/tickets/$
 export const getAdminQueues = () => request('GET', '/api/queues/mine')
 export const serveNext = (serviceId) => request('POST', `/api/queues/${serviceId}/next`)
 export const completeServing = (serviceId) => request('POST', `/api/queues/${serviceId}/complete`)
+export const checkIn = (code) => request('POST', '/api/queues/check-in', { code })
+export const staffCheckIn = (serviceId) => request('POST', `/api/queues/${serviceId}/arrived`)
 export const markNoShow = (serviceId) => request('POST', `/api/queues/${serviceId}/no-show`)
 export const updateQueueTicket = (serviceId, ticketId, updates) => request('PATCH', `/api/queues/${serviceId}/tickets/${ticketId}`, updates)
 export const removeQueueTicket = (ticketId) => request('DELETE', `/api/queues/tickets/${ticketId}`)

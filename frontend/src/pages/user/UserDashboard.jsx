@@ -8,6 +8,7 @@ import UserLayout from '../../components/UserLayout'
 import Button from '../../components/Button'
 import Notifications from '../../components/Notifications'
 import WaitWheel from '../../components/WaitWheel'
+import CheckInPanel from '../../components/CheckInPanel'
 import { ordinal, waitProgress } from '../../utils/queueRules'
 import { getCurrentUser } from '../../api'
 
@@ -25,9 +26,10 @@ function UserDashboard({ goTo, queue }) {
                             <WaitWheel
                                 minutesLeft={minutesLeft}
                                 progress={waitProgress(ticket, minutesLeft)}
-                                label={ticket.status === 'serving' ? `${ticket.number} · Being served` : `${ticket.number} · ${ordinal(ticket.peopleAhead + 1)} in line`}
+                                label={ticket.status === 'serving' ? `${ticket.number} · ${ticket.checkInDeadline ? 'Your turn' : 'Being served'}` : `${ticket.number} · ${ordinal(ticket.peopleAhead + 1)} in line`}
                             />
                             <p>{service.name} at {place.name} · joined {ticket.joinedAt}</p>
+                            <CheckInPanel ticket={ticket} onCheckIn={queue.checkIn} />
                             <Button variant="secondary" onClick={() => goTo('queue-status')}>
                                 View ticket
                             </Button>

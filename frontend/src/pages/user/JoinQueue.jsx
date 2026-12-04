@@ -131,7 +131,7 @@ function JoinQueue({ goTo, queue }) {
 
             {selected && (
                 <p>
-                    You’d be <strong>{ordinal(selected.waiting + 1)} in line</strong>, with an estimated wait of{" "}
+                    You’d be <strong>{ordinal(selected.waiting + (selected.serving || 0) + 1)} in line</strong>, with an estimated wait of{" "}
                     <strong>about {selected.wait} minutes</strong>.
                 </p>
             )}

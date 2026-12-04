@@ -8,6 +8,11 @@ const PRIORITY_ORDER = { High: 0, Normal: 1, Low: 2 }
 const ACTIVE_STATUSES = ['waiting', 'serving']
 const MAX_ID_TRIES = 10
 
+// Check-in rules: scan the place's QR code at the desk once 5 or fewer people are ahead.
+// Someone called before checking in has 2 minutes to scan it, or they become a no-show.
+const CHECK_IN_MAX_AHEAD = 5
+const CHECK_IN_MINUTES = 2
+
 class QueueError extends Error {
   constructor(status, message) {
     super(message)
@@ -31,6 +36,7 @@ function mapEntry(row) {
     startedAt: row.started_at ? new Date(row.started_at).toISOString() : null,
     completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
     closeNotified: row.close_notified,
+    checkedInAt: row.checked_in_at ? new Date(row.checked_in_at).toISOString() : null,
     name: `${row.first_name} ${row.last_name}`,
   }
 }
@@ -40,7 +46,7 @@ const ENTRY_SELECT = `
   SELECT e.id AS entry_id, e.queue_id, q.service_id, s.place_id, e.user_id,
          e.ticket, e.service_name, e.priority AS entry_priority,
          e.status AS entry_status, e.position, e.joined_at, e.started_at,
-         e.completed_at, e.close_notified, p.first_name, p.last_name
+         e.completed_at, e.close_notified, e.checked_in_at, p.first_name, p.last_name
   FROM queue_entry e
   JOIN queue q ON CAST(q.id AS text) = CAST(e.queue_id AS text)
   JOIN service s ON s.id = q.service_id
@@ -121,6 +127,7 @@ async function summary(service, queueId) {
   ])
   return {
     waiting: waiting.length,
+    serving: servingRows.length,
     wait: await waitFromNow(service, waiting.length, servingRows[0]),
     averageDuration: Math.round(average),
     measuredVisits: visits.length,
@@ -158,10 +165,25 @@ async function userTicket(userId) {
       ...entry,
       position,
       peopleAhead,
+      ...checkInState(entry, peopleAhead),
       estimatedWaitMinutes: entry.status === 'serving' ? 0 : await waitFromNow(service, position - 1, serving),
       service: { ...service, ...await summary(service, context.queueId) },
     },
     recent: null,
+  }
+}
+
+// When a ticket may check in, and the deadline if it was called before checking in
+function checkInDeadline(entry) {
+  if (entry.status !== 'serving' || entry.checkedInAt || !entry.startedAt) return null
+  return new Date(Date.parse(entry.startedAt) + CHECK_IN_MINUTES * 60000).toISOString()
+}
+
+function checkInState(entry, peopleAhead) {
+  return {
+    checkedInAt: entry.checkedInAt,
+    canCheckIn: !entry.checkedInAt && (entry.status === 'serving' || peopleAhead <= CHECK_IN_MAX_AHEAD),
+    checkInDeadline: checkInDeadline(entry),
   }
 }
 
@@ -203,6 +225,7 @@ async function adminQueues(placeId) {
         ...serving,
         minutesIn: Math.max(0, Math.floor((Date.now() - Date.parse(serving.startedAt)) / 60000)),
         minutesLeft: Math.ceil(await servingMinutesLeft(service, serving)),
+        checkInDeadline: checkInDeadline(serving),
       } : null,
     }
   }))
@@ -492,6 +515,68 @@ async function ownedQueue(client, serviceId, placeId) {
   }
 }
 
+// The user scanned a place's QR code: check in their active ticket there.
+// Called already (being served, not checked in): their visit starts now.
+async function checkIn(userId, code) {
+  const { ticket } = await userTicket(userId)
+  if (!ticket) throw new QueueError(404, 'You are not in a queue.')
+  if (ticket.placeId !== Number(code)) {
+    throw new QueueError(400, "That QR code is for a different place. Scan the code at the desk where you're in line.")
+  }
+  if (ticket.checkedInAt) return ticket
+  if (!ticket.canCheckIn) {
+    throw new QueueError(409, `You can check in when ${CHECK_IN_MAX_AHEAD} or fewer people are ahead of you. Right now there are ${ticket.peopleAhead}.`)
+  }
+  await db.query(
+    `UPDATE queue_entry SET checked_in_at = now(),
+       started_at = CASE WHEN status = 'serving' THEN now() ELSE started_at END
+     WHERE id = $1`,
+    [ticket.id],
+  )
+  return (await userTicket(userId)).ticket
+}
+
+// Staff confirm at the desk that the person being served is here (no phone, dead battery...)
+async function staffCheckIn(serviceId, placeId) {
+  const client = await db.connect()
+  try {
+    await client.query('BEGIN')
+    const context = await ownedQueue(client, serviceId, placeId)
+    const { rows } = await client.query(`${ENTRY_SELECT} WHERE q.id = $1 AND e.status = 'serving'`, [context.queueId])
+    if (!rows[0]) throw new QueueError(409, 'There is no ticket currently being served.')
+    const entry = mapEntry(rows[0])
+    if (!entry.checkedInAt) {
+      await client.query('UPDATE queue_entry SET checked_in_at = now(), started_at = now() WHERE id = $1', [entry.id])
+    }
+    await client.query('COMMIT')
+    return { ...entry, service: context.service }
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+// Marks called tickets that did not check in within the time limit as no-shows.
+// Returns them so the caller can notify the person and call the next one.
+async function expireMissedCheckIns(now = new Date()) {
+  const cutoff = new Date(now.getTime() - CHECK_IN_MINUTES * 60000).toISOString()
+  const { rows } = await db.query(
+    `${ENTRY_SELECT} WHERE e.status = 'serving' AND e.checked_in_at IS NULL AND e.started_at < $1`,
+    [cutoff],
+  )
+  const expired = []
+  for (const entry of rows.map(mapEntry)) {
+    const { rowCount } = await db.query(
+      "UPDATE queue_entry SET status = 'no-show' WHERE id = $1 AND status = 'serving' AND checked_in_at IS NULL",
+      [entry.id],
+    )
+    if (rowCount) expired.push({ ...entry, status: 'no-show' })
+  }
+  return expired
+}
+
 async function markCloseNotified(ticketId) {
   await db.query('UPDATE queue_entry SET close_notified = true WHERE id = $1', [ticketId])
 }
@@ -510,6 +595,11 @@ module.exports = {
   serveNext,
   completeCurrent,
   markCloseNotified,
+  checkIn,
+  staffCheckIn,
+  expireMissedCheckIns,
+  CHECK_IN_MAX_AHEAD,
+  CHECK_IN_MINUTES,
   summary,
   waitFromNow,
   minutesPerPerson,

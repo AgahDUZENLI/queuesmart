@@ -19,8 +19,14 @@
 // - Registrar was renamed: older tickets keep the old name "Transcripts & Records"
 // - Library Help Desk was deleted: its history stays and it shows as Deleted
 // - Career Coaching never had a visitor
-// - Live queues right now: someone being served at Academic Advising, a line behind them
-//   (one High priority), plus people waiting at Counseling Intake and Registrar
+// - Live queues right now at every open service, so the demo users see real lines when they join:
+//   Academic Advising (one being served, a High priority ticket in the line), Financial Aid,
+//   Registrar, Counseling Intake, plus the clinic and the tire shop.
+// - Every demo user is already in a line, with their "You joined" notification: Maya at Academic
+//   Advising, Jordan at Financial Aid, Priya at Counseling Intake, Sam at the tire shop.
+//   To show joining live, use a new account or leave the current line first.
+// - Check-ins: people being served and everyone else near the front (5 or fewer ahead) are checked
+//   in; the demo users are not, so checking in by scanning can be shown live
 // - Weekends have no visits; Mondays are busier, Fridays quieter
 
 const crypto = require('crypto')
@@ -29,6 +35,8 @@ const { createUser } = require('./auth')
 const users = require('./userRepo')
 const services = require('./serviceRepo')
 const { loadDemoData } = require('./demo')
+const queueRepo = require('./queueRepo')
+const { addNotification } = require('./notifications')
 
 const PASSWORD = 'demo-pass-123'
 const CAMPUS = 123456
@@ -54,7 +62,16 @@ const SEED_USERS = [
   { firstName: 'Xavier', lastName: 'Thompson-Reyes', email: 'xavier@queuesmart.test' },
   { firstName: 'Noah', lastName: 'Kim', email: 'noah@queuesmart.test' },
   { firstName: 'Zoe', lastName: 'Patel', email: 'zoe@queuesmart.test' },
+  { firstName: 'Ava', lastName: 'Rossi', email: 'ava@queuesmart.test' },
+  { firstName: 'Lucas', lastName: 'Brown', email: 'lucas@queuesmart.test' },
+  { firstName: 'Mia', lastName: 'Wong', email: 'mia@queuesmart.test' },
 ]
+
+// The four demo users from demo.js (Maya, Jordan, Priya, Sam)
+const DEMO_EMAILS = ['user@queuesmart.test', 'user2@queuesmart.test', 'user3@queuesmart.test', 'user4@queuesmart.test']
+
+// People who only use the clinic and the tire shop (never in the campus report)
+const OTHER_PLACES_ONLY = new Set(['zoe@queuesmart.test', 'ava@queuesmart.test', 'lucas@queuesmart.test', 'mia@queuesmart.test'])
 
 // Who visits the campus, and how often (higher weight = more visits)
 const CAMPUS_VISITORS = {
@@ -88,6 +105,8 @@ const DAILY_ARRIVALS = {
   'IT Help Desk': 3,
   'Library Help Desk': 2,
 }
+
+const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th')
 
 // Small deterministic random generator (mulberry32), so every seed run matches
 function randomGenerator(seed) {
@@ -217,10 +236,10 @@ async function seedDemoHistory({ now = new Date(), timeZone = process.env.SEED_T
   const userIds = {}
   for (const account of SEED_USERS) {
     const user = await createUser({ role: 'user', ...account, password: PASSWORD })
-    if (account.email !== 'zoe@queuesmart.test') await users.savePlace(user.id, CAMPUS)
+    if (!OTHER_PLACES_ONLY.has(account.email)) await users.savePlace(user.id, CAMPUS)
     userIds[account.email] = user.id
   }
-  for (const email of ['user@queuesmart.test', 'user2@queuesmart.test', 'user3@queuesmart.test', 'user4@queuesmart.test']) {
+  for (const email of DEMO_EMAILS) {
     userIds[email] = (await users.findByEmail(email)).id
   }
 
@@ -286,12 +305,28 @@ async function seedDemoHistory({ now = new Date(), timeZone = process.env.SEED_T
     ['Academic Advising', 'grace@queuesmart.test', 'waiting', 9, 'Normal'],
     ['Academic Advising', 'fatima@queuesmart.test', 'waiting', 5, 'High'],
     ['Academic Advising', 'hannah@queuesmart.test', 'waiting', 2, 'Normal'],
+    ['Academic Advising', 'user@queuesmart.test', 'waiting', 1, 'Normal'],
     ['Counseling Intake', 'omar@queuesmart.test', 'waiting', 25, 'Normal'],
     ['Counseling Intake', 'xavier@queuesmart.test', 'waiting', 7, 'Normal'],
+    ['Financial Aid', 'daniel@queuesmart.test', 'serving', 22, 'Normal'],
+    ['Financial Aid', 'jose@queuesmart.test', 'waiting', 17, 'Normal'],
+    ['Financial Aid', 'cj@queuesmart.test', 'waiting', 11, 'Normal'],
+    ['Financial Aid', 'robert@queuesmart.test', 'waiting', 6, 'Normal'],
+    ['Financial Aid', 'user2@queuesmart.test', 'waiting', 3, 'Normal'],
+    ['Counseling Intake', 'user3@queuesmart.test', 'waiting', 4, 'Normal'],
+    ['Registrar', 'liam@queuesmart.test', 'waiting', 12, 'Normal'],
+    ['Registrar', 'sofia@queuesmart.test', 'waiting', 8, 'Normal'],
     ['Registrar', 'marcus@queuesmart.test', 'waiting', 4, 'Normal'],
+    ['Registrar', 'ethan@queuesmart.test', 'waiting', 1, 'Normal'],
+    ['General Checkup', 'ava@queuesmart.test', 'serving', 15, 'Normal'],
+    ['General Checkup', 'zoe@queuesmart.test', 'waiting', 10, 'Normal'],
+    ['General Checkup', 'lucas@queuesmart.test', 'waiting', 3, 'Normal'],
+    ['Oil Change', 'mia@queuesmart.test', 'waiting', 9, 'Normal'],
+    ['Oil Change', 'user4@queuesmart.test', 'waiting', 5, 'Normal'],
   ]
+  const liveServices = [...campusServices, checkup, oilChange]
   for (const [name, email, status, joined, priority] of live) {
-    const service = byName(name)
+    const service = liveServices.find((candidate) => candidate.name === name)
     const queueId = queueOf.get(service.id)
     if (busy.has(userIds[email]) || (status === 'serving' && servingQueues.has(queueId))) continue
     const position = (lastPosition.get(queueId) || 0) + 1
@@ -303,6 +338,31 @@ async function seedDemoHistory({ now = new Date(), timeZone = process.env.SEED_T
   }
 
   const inserted = await insertEntries(entries)
+
+  // Check-ins: whoever is being served is here, and so is everyone close to the front
+  // (5 or fewer ahead), except the demo users, who are left to show checking in live
+  const demoIds = new Set(DEMO_EMAILS.map((email) => userIds[email]))
+  const liveQueues = new Set(entries.filter((entry) => entry.status === 'waiting' || entry.status === 'serving').map((entry) => entry.queueId))
+  for (const queueId of liveQueues) {
+    const serving = await queueRepo.entriesForQueue(queueId, 'serving')
+    const waiting = await queueRepo.entriesForQueue(queueId, 'waiting')
+    const arrived = [
+      ...serving.map((entry) => [entry.id, entry.startedAt]),
+      ...waiting
+        .filter((entry, index) => index + serving.length <= queueRepo.CHECK_IN_MAX_AHEAD && !demoIds.has(entry.userId))
+        .map((entry) => [entry.id, new Date(Math.min(now.getTime(), Date.parse(entry.joinedAt) + 60000)).toISOString()]),
+    ]
+    for (const [id, at] of arrived) await db.query('UPDATE queue_entry SET checked_in_at = $2 WHERE id = $1', [id, at])
+  }
+
+  // Each demo user's home page shows a real ticket and the notification they got when they joined
+  await users.savePlace(userIds['user4@queuesmart.test'], TIRES) // Sam's line is at the tire shop
+  for (const email of DEMO_EMAILS) {
+    const { ticket } = await queueRepo.userTicket(userIds[email])
+    if (!ticket) continue
+    const note = await addNotification(userIds[email], 'Queue update', `You joined ${ticket.service.name}. You are ${ordinal(ticket.peopleAhead + 1)} in line.`)
+    await db.query('UPDATE notification SET created_at = $2 WHERE id = $1', [note.id, ticket.joinedAt])
+  }
   await services.remove(library.id, CAMPUS)
   await db.query("UPDATE service SET deleted_at = $2 WHERE id = $1", [library.id, minutesAgo(28 * 24 * 60).toISOString()])
   return { skipped: false, users: SEED_USERS.length, tickets: inserted }

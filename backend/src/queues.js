@@ -24,6 +24,7 @@ function publicTicket(entry) {
     priority: entry.priority,
     status: entry.status,
     joinedAt: entry.joinedAt,
+    checkedInAt: entry.checkedInAt || null,
     name: entry.name,
   }
 }
@@ -33,6 +34,8 @@ function userTicketPayload(entry) {
     ...publicTicket(entry),
     position: entry.position,
     peopleAhead: entry.peopleAhead,
+    canCheckIn: entry.canCheckIn,
+    checkInDeadline: entry.checkInDeadline,
     estimatedWaitMinutes: entry.estimatedWaitMinutes,
     service: entry.service,
   }
@@ -51,6 +54,7 @@ function adminService(service) {
       startedAt: service.nowServing.startedAt,
       minutesIn: service.nowServing.minutesIn,
       minutesLeft: service.nowServing.minutesLeft,
+      checkInDeadline: service.nowServing.checkInDeadline,
     } : null,
   }
 }
@@ -67,6 +71,34 @@ async function notifyIfNext(serviceId) {
     await notifyNextInLine(context.service, waiting, serving)
     await queueRepo.markCloseNotified(next.id)
   }
+}
+
+// "It's your turn" message: people who have not checked in get the time limit
+function turnMessage(entry) {
+  return entry.checkedInAt
+    ? `It's your turn at ${entry.service.name}.`
+    : `It's your turn at ${entry.service.name}. Scan the QR code at the desk within ${queueRepo.CHECK_IN_MINUTES} minutes to check in, or you will be marked as a no-show.`
+}
+
+// Called people who did not check in in time become no-shows, and the next person is called.
+// Runs every few seconds from server.js and before queue reads, so screens never show a stale call.
+async function expireMissedCheckIns() {
+  const expired = await queueRepo.expireMissedCheckIns()
+  for (const entry of expired) {
+    await addNotification(
+      entry.userId,
+      'Status change',
+      `You missed your turn at ${entry.serviceName}: you did not check in within ${queueRepo.CHECK_IN_MINUTES} minutes. Your ticket was marked as a no-show.`
+    )
+    try {
+      const next = await queueRepo.serveNext(entry.serviceId, entry.placeId)
+      await addNotification(next.userId, 'Status change', turnMessage(next))
+    } catch (error) {
+      if (!error.status) throw error // 409: nobody else is waiting
+      await notifyIfNext(entry.serviceId)
+    }
+  }
+  return expired
 }
 
 async function handle(res, operation) {
@@ -86,6 +118,7 @@ router.get('/me', requireAuth, (req, res) => handle(res, async () => {
     return res.status(403).json({ error: 'Only users can view a personal queue ticket.' })
   }
 
+  await expireMissedCheckIns()
   const result = await queueRepo.userTicket(req.user.id)
 
   return res.json({
@@ -98,6 +131,7 @@ router.get('/me', requireAuth, (req, res) => handle(res, async () => {
 
 // GET /api/queues/mine
 router.get('/mine', requireAuth, requireAdmin, (req, res) => handle(res, async () => {
+  await expireMissedCheckIns()
   const [place, services] = await Promise.all([
     placeRepo.findById(req.user.placeId),
     queueRepo.adminQueues(req.user.placeId),
@@ -120,7 +154,7 @@ router.post('/:serviceId/join', requireAuth, (req, res) => handle(res, async () 
   await addNotification(
     req.user.id,
     'Queue update',
-    `You joined ${ticket.service.name}. You are ${ordinal(ticket.position)} in line.`
+    `You joined ${ticket.service.name}. You are ${ordinal(ticket.peopleAhead + 1)} in line.`
   )
 
   await notifyIfNext(ticket.serviceId)
@@ -201,11 +235,7 @@ router.patch('/:serviceId/tickets/:ticketId', requireAuth, requireAdmin, (req, r
 router.post('/:serviceId/next', requireAuth, requireAdmin, (req, res) => handle(res, async () => {
   const entry = await queueRepo.serveNext(req.params.serviceId, req.user.placeId)
 
-  await addNotification(
-    entry.userId,
-    'Status change',
-    `It's your turn at ${entry.service.name}.`
-  )
+  await addNotification(entry.userId, 'Status change', turnMessage(entry))
 
   const services = await queueRepo.adminQueues(req.user.placeId)
 
@@ -263,4 +293,36 @@ router.post('/:serviceId/no-show', requireAuth, requireAdmin, (req, res) => hand
   })
 }))
 
-module.exports = { router, PRIORITIES, ordinal }
+// POST /api/queues/check-in  { code }  (the code from the place's QR code)
+router.post('/check-in', requireAuth, (req, res) => handle(res, async () => {
+  if (req.user.role !== 'user') return res.status(403).json({ error: 'Only users can check in.' })
+  const code = (req.body || {}).code
+  if (!/^\d{6}$/.test(String(code ?? ''))) {
+    return res.status(400).json({ error: 'Validation failed.', fields: { code: 'Scan the QR code at the desk.' } })
+  }
+  await expireMissedCheckIns()
+  const wasCheckedIn = Boolean((await queueRepo.userTicket(req.user.id)).ticket?.checkedInAt)
+  const ticket = await queueRepo.checkIn(req.user.id, code)
+  if (!wasCheckedIn) {
+    await addNotification(
+      req.user.id,
+      'Queue update',
+      ticket.status === 'serving'
+        ? `You're checked in at ${ticket.service.name}. Please go to the desk now.`
+        : `You're checked in at ${ticket.service.name}. We'll let you know when it's your turn.`
+    )
+  }
+  return res.json({ ticket: userTicketPayload(ticket) })
+}))
+
+// POST /api/queues/:serviceId/arrived  (staff check in the person being served at the desk)
+router.post('/:serviceId/arrived', requireAuth, requireAdmin, (req, res) => handle(res, async () => {
+  const entry = await queueRepo.staffCheckIn(req.params.serviceId, req.user.placeId)
+  const services = await queueRepo.adminQueues(req.user.placeId)
+  return res.json({
+    ticket: publicTicket(entry),
+    service: adminService(services.find((service) => service.id === entry.serviceId)),
+  })
+}))
+
+module.exports = { router, PRIORITIES, ordinal, expireMissedCheckIns }

@@ -8,6 +8,7 @@ import { useState } from "react";
 import UserLayout from "../../components/UserLayout";
 import Button from "../../components/Button";
 import WaitWheel from "../../components/WaitWheel";
+import CheckInPanel from "../../components/CheckInPanel";
 import { ordinal, queueStatus, waitProgress } from "../../utils/queueRules";
 
 const steps = ["Waiting", "Almost ready", "Served"];
@@ -32,8 +33,8 @@ function QueueStatus({ goTo, queue }) {
         );
     }
 
-    const status = ticket.status === "serving" ? "Being served" : queueStatus(ticket.peopleAhead);
-    const currentStep = status === "Being served" ? "Almost ready" : status;
+    const status = ticket.status === "serving" ? (ticket.checkInDeadline ? "Your turn: check in" : "Being served") : queueStatus(ticket.peopleAhead);
+    const currentStep = ticket.status === "serving" ? "Almost ready" : status;
 
     async function handleLeave() {
         const confirmed = window.confirm(
@@ -65,6 +66,8 @@ function QueueStatus({ goTo, queue }) {
                         <div><dt>Joined</dt><dd>{ticket.joinedAt}</dd></div>
                         <div><dt>Where</dt><dd>{place.name}</dd></div>
                     </dl>
+
+                    <CheckInPanel ticket={ticket} onCheckIn={queue.checkIn} />
 
                     <ol className="status-steps" aria-label="Status">
                         {steps.map((step) => (

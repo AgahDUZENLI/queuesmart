@@ -220,6 +220,7 @@ function AdminWorkspace({ goTo, initialPage = 'overview' }) {
                 onServeNext={(serviceId) => runQueueAction(() => api.serveNext(serviceId))}
                 onComplete={(serviceId) => runQueueAction(() => api.completeServing(serviceId))}
                 onNoShow={(serviceId) => runQueueAction(() => api.markNoShow(serviceId))}
+                onArrived={(serviceId) => runQueueAction(() => api.staffCheckIn(serviceId))}
               />
             )}
             {activePage === 'queues' && (
@@ -236,6 +237,7 @@ function AdminWorkspace({ goTo, initialPage = 'overview' }) {
                 onServeNext={() => runQueueAction(() => api.serveNext(selectedService.id))}
                 onComplete={() => runQueueAction(() => api.completeServing(selectedService.id))}
                 onNoShow={() => runQueueAction(() => api.markNoShow(selectedService.id))}
+                onArrived={() => runQueueAction(() => api.staffCheckIn(selectedService.id))}
                 onMoveQueue={(ticketId, position) => runQueueAction(() => api.updateQueueTicket(selectedService.id, ticketId, { position }))}
                 onUpdatePriority={(ticketId, priority) => runQueueAction(() => api.updateQueueTicket(selectedService.id, ticketId, { priority }))}
                 onRemoveFromQueue={(ticketId) => runQueueAction(() => api.removeQueueTicket(ticketId))}

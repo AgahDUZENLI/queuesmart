@@ -65,9 +65,10 @@ CREATE TABLE queue_entry (
   position integer NOT NULL, -- queueOrder in the code
   status entry_status NOT NULL DEFAULT 'waiting',
   joined_at timestamptz NOT NULL DEFAULT now(),
-  started_at timestamptz,
+  started_at timestamptz, -- when staff called them (reset to check-in time if they check in after)
   completed_at timestamptz,
-  close_notified boolean NOT NULL DEFAULT false
+  close_notified boolean NOT NULL DEFAULT false,
+  checked_in_at timestamptz -- when they scanned the place's QR code at the desk
 );
 
 CREATE INDEX queue_entry_queue_status_idx ON queue_entry (queue_id, status);
