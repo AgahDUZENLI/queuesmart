@@ -109,4 +109,22 @@ describe('admin place', () => {
   test('403 for regular users', async () => {
     expect((await request(app).get('/api/places/mine').set(userAuth)).status).toBe(403)
   })
+
+  test('an admin can rename their place; the join code stays the same', async () => {
+    const res = await request(app).put('/api/places/mine').set(adminAuth).send({ name: '  Front Desk  ' })
+    expect(res.status).toBe(200)
+    expect(res.body.place).toEqual({ id: code, name: 'Front Desk' })
+    expect((await request(app).get(`/api/places/code/${code}`)).body.place.name).toBe('Front Desk')
+  })
+
+  test('renaming checks the name and the role', async () => {
+    const blank = await request(app).put('/api/places/mine').set(adminAuth).send({ name: '   ' })
+    expect(blank.status).toBe(400)
+    expect(blank.body.fields.name).toBe('Place name is required.')
+    const long = await request(app).put('/api/places/mine').set(adminAuth).send({ name: 'x'.repeat(51) })
+    expect(long.body.fields.name).toBe('Place name must be 50 characters or less.')
+    expect((await request(app).put('/api/places/mine').set(adminAuth).send()).status).toBe(400)
+    expect((await request(app).put('/api/places/mine').set(userAuth).send({ name: 'Mine now' })).status).toBe(403)
+    expect((await request(app).get('/api/places/mine').set(adminAuth)).body.place.name).toBe('Help Desk')
+  })
 })

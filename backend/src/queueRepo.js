@@ -101,6 +101,24 @@ async function recentVisitMinutes(serviceId) {
     .map((row) => Math.max(0, Date.parse(row.completed_at) - Date.parse(row.started_at)) / 60000)
 }
 
+// How long people called today actually waited, from joining to being called (or checking in)
+async function waitsToday(serviceId) {
+  const { rows } = await db.query(
+    `SELECT e.joined_at, e.started_at FROM queue_entry e
+     JOIN queue q ON CAST(q.id AS text) = CAST(e.queue_id AS text)
+     WHERE q.service_id = $1 AND e.started_at IS NOT NULL`,
+    [Number(serviceId)],
+  )
+  const today = new Date().toDateString()
+  const waits = rows
+    .filter((row) => new Date(row.started_at).toDateString() === today)
+    .map((row) => Math.max(0, Date.parse(row.started_at) - Date.parse(row.joined_at)) / 60000)
+  return {
+    calledToday: waits.length,
+    averageWaitToday: waits.length ? Math.round(waits.reduce((sum, minutes) => sum + minutes, 0) / waits.length) : null,
+  }
+}
+
 async function minutesPerPerson(service) {
   const visits = await recentVisitMinutes(service.id)
   return [...visits, ...Array(5 - visits.length).fill(service.duration)]
@@ -207,15 +225,17 @@ async function adminQueues(placeId) {
   const listedServices = await services.listByPlace(placeId)
   const queues = await Promise.all(listedServices.map(async (service) => {
     const context = await serviceContext(service.id)
-    const [waiting, servingRows, stats] = await Promise.all([
+    const [waiting, servingRows, stats, today] = await Promise.all([
       entriesForQueue(context.queueId, 'waiting'),
       entriesForQueue(context.queueId, 'serving'),
       summary(service, context.queueId),
+      waitsToday(service.id),
     ])
     const serving = servingRows[0]
     return {
       ...service,
       ...stats,
+      ...today,
       queue: waiting.map((entry, index) => ({
         ...entry,
         waiting: Math.max(0, Math.floor((Date.now() - Date.parse(entry.joinedAt)) / 60000)),

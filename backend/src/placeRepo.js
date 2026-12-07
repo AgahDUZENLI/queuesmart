@@ -33,4 +33,9 @@ async function removeSaved(userId, placeId) {
   return result.rowCount > 0
 }
 
-module.exports = { findById, listSaved, addSaved, removeSaved }
+async function rename(id, name) {
+  const { rows } = await db.query('UPDATE place SET name = $2 WHERE id = $1 RETURNING id, name', [Number(id), name])
+  return rows[0] || null
+}
+
+module.exports = { findById, listSaved, addSaved, removeSaved, rename }

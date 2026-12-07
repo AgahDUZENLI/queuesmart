@@ -5,10 +5,11 @@ import QueueManagement from './QueueManagement'
 import AdminHistory from './AdminHistory'
 import AdminReports from './AdminReports'
 import ServiceManagement from './ServiceManagement'
+import AdminProfile from './AdminProfile'
 import * as api from '../../api'
 import { signOut } from '../../api'
 
-const TABS = { overview: 'Overview', queues: 'Queues', services: 'Services', history: 'History', reports: 'Reports' }
+const TABS = { overview: 'Overview', queues: 'Queues', services: 'Services', history: 'History', reports: 'Reports', profile: 'Profile' }
 
 const emptyService = {
   name: '',
@@ -174,9 +175,16 @@ function AdminWorkspace({ goTo, initialPage = 'overview' }) {
 
   const totalWaiting = services.reduce((total, service) => total + service.waiting, 0)
   const openServices = services.filter((service) => service.status === 'Open').length
-  const averageWait = services.length
-    ? Math.round(services.reduce((total, service) => total + service.wait, 0) / services.length)
-    : 0
+  // Average estimated wait for a new arrival, across the open services
+  const openWithEstimate = services.filter((service) => service.status === 'Open')
+  const averageEstimatedWait = openWithEstimate.length
+    ? Math.round(openWithEstimate.reduce((total, service) => total + service.wait, 0) / openWithEstimate.length)
+    : null
+  // Average time people actually waited today, across every service (weighted by people called)
+  const calledToday = services.reduce((total, service) => total + (service.calledToday || 0), 0)
+  const averageWait = calledToday
+    ? Math.round(services.reduce((total, service) => total + (service.averageWaitToday || 0) * (service.calledToday || 0), 0) / calledToday)
+    : null
   const currentlyServing = services.filter((service) => service.nowServing).length
   const averageDuration = services.length
     ? Math.round(services.reduce((total, service) => total + service.averageDuration, 0) / services.length)
@@ -212,6 +220,7 @@ function AdminWorkspace({ goTo, initialPage = 'overview' }) {
                 totalWaiting={totalWaiting}
                 openServices={openServices}
                 averageWait={averageWait}
+                averageEstimatedWait={averageEstimatedWait}
                 currentlyServing={currentlyServing}
                 averageDuration={averageDuration}
                 onCreate={createService}
@@ -246,6 +255,7 @@ function AdminWorkspace({ goTo, initialPage = 'overview' }) {
             )}
             {activePage === 'history' && <AdminHistory />}
             {activePage === 'reports' && <AdminReports services={services} />}
+            {activePage === 'profile' && <AdminProfile onPlaceRenamed={setPlaceName} />}
             {activePage === 'services' && (
               <ServiceManagement
                 services={services}

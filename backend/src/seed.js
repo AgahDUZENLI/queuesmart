@@ -288,7 +288,7 @@ async function seedDemoHistory({ now = new Date(), timeZone = process.env.SEED_T
       add(oilChange, [{ email: 'zoe@queuesmart.test', serviceName: oilChange.name, priority: 'Normal', status: 'no-show', joinedAt: later(120), startedAt: later(150) }])
     }
   }
-
+  
   // Live queues right now (skipping anyone who already has an active ticket)
   const minutesAgo = (minutes) => new Date(now.getTime() - minutes * 60000)
   const { rows: activeRows } = await db.query("SELECT user_id FROM queue_entry WHERE status IN ('waiting', 'serving')")

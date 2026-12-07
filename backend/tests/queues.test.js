@@ -195,4 +195,26 @@ describe('database-backed queue lifecycle', () => {
     const summary = await request(app).get('/api/queues/mine').set(adminAuth)
     expect(summary.body.services[0]).toMatchObject({ waiting: 1, averageDuration: 14, measuredVisits: 1 })
   })
+
+  test("admins see how long people called today actually waited", async () => {
+    await join()
+    await join(otherUserAuth)
+    let service = (await request(app).get('/api/queues/mine').set(adminAuth)).body.services[0]
+    expect(service).toMatchObject({ calledToday: 0, averageWaitToday: null })
+
+    // First person waited 12 minutes before being called
+    await db.query("UPDATE queue_entry SET joined_at = $1 WHERE status = 'waiting'", [new Date(Date.now() - 12 * 60000).toISOString()])
+    await request(app).post(`/api/queues/${serviceId}/next`).set(adminAuth)
+    await db.query("UPDATE queue_entry SET checked_in_at = now() WHERE status = 'serving'")
+    await request(app).post(`/api/queues/${serviceId}/complete`).set(adminAuth)
+    // Second person also joined 12 minutes ago, called now: the average stays 12
+    await request(app).post(`/api/queues/${serviceId}/next`).set(adminAuth)
+    service = (await request(app).get('/api/queues/mine').set(adminAuth)).body.services[0]
+    expect(service).toMatchObject({ calledToday: 2, averageWaitToday: 12 })
+
+    // Visits called on an earlier day don't count
+    await db.query("UPDATE queue_entry SET started_at = $1 WHERE status = 'served'", [new Date(Date.now() - 2 * 86400000).toISOString()])
+    service = (await request(app).get('/api/queues/mine').set(adminAuth)).body.services[0]
+    expect(service).toMatchObject({ calledToday: 1, averageWaitToday: 12 })
+  })
 })

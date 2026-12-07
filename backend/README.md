@@ -82,6 +82,7 @@ Each admin runs one place, created when they register. A place's `id` is a rando
 | POST | `/api/places/saved` | user | `code` | `201 { place, services }` |
 | DELETE | `/api/places/saved/:id` | signed in | | `204`, or `404` if the place is not in the list |
 | GET | `/api/places/mine` | admin | | `200 { place, joinLink }` |
+| PUT | `/api/places/mine` | admin | `{ name }` | `200 { place, joinLink }`; renames the place, the join code stays the same |
 
 ## Services API
 
@@ -130,7 +131,7 @@ Wait estimates use the rule `people ahead × minutes per person`. Minutes per pe
 |---|---|
 | none | 15 |
 | one visit of 5 min | (5 + 15 + 15 + 15 + 15) / 5 = 13 |
-| five or more | average of the last 5 real visits only | Wait = time left for the person being served (minutes per person minus how long they've been there, at least 1) + minutes per person × people waiting ahead, so estimates count down during a visit. `GET /api/queues/mine` also gives `minutesIn` and `minutesLeft` for the ticket being served. Estimates, queue counts, `averageDuration` and `measuredVisits` are also included in `GET /api/services?placeId=...` and `GET /api/queues/mine`.
+| five or more | average of the last 5 real visits only | Wait = time left for the person being served (minutes per person minus how long they've been there, at least 1) + minutes per person × people waiting ahead, so estimates count down during a visit. `GET /api/queues/mine` also gives `minutesIn` and `minutesLeft` for the ticket being served. Estimates, queue counts, `averageDuration` and `measuredVisits` are also included in `GET /api/services?placeId=...` and `GET /api/queues/mine`. `GET /api/queues/mine` also gives `calledToday` and `averageWaitToday`: how many people were called today and how long they actually waited, on average, from joining to being called (`null` when nobody has been called yet).
 
 ## History API
 

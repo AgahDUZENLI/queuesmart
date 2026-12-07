@@ -8,7 +8,7 @@ const express = require('express')
 const placeRepo = require('./placeRepo')
 const serviceRepo = require('./serviceRepo')
 const { requireAuth, requireAdmin } = require('./auth')
-const { checkJoinCode } = require('./validation')
+const { checkJoinCode, checkText } = require('./validation')
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173'
 
@@ -52,6 +52,15 @@ router.delete('/saved/:id', requireAuth, async (req, res) => {
 // GET /api/places/mine (admin) - the admin's place (its id is the code) and the QR link to share
 router.get('/mine', requireAuth, requireAdmin, async (req, res) => {
   const place = await placeRepo.findById(req.user.placeId)
+  res.json({ place, joinLink: `${FRONTEND_URL}/?code=${place.id}` })
+})
+
+// PUT /api/places/mine (admin) { name } - rename the admin's place. The id (join code) never changes.
+router.put('/mine', requireAuth, requireAdmin, async (req, res) => {
+  const name = (req.body || {}).name
+  const error = checkText(name, 'Place name')
+  if (error) return res.status(400).json({ error: 'Validation failed.', fields: { name: error } })
+  const place = await placeRepo.rename(req.user.placeId, name.trim())
   res.json({ place, joinLink: `${FRONTEND_URL}/?code=${place.id}` })
 })
 

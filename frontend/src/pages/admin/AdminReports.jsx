@@ -69,6 +69,19 @@ function AdminReports({ services }) {
     }
   }
 
+  // Live numbers for the selected service (or every service), from the same data as the Queues page
+  const live = filters.serviceId ? services.filter((service) => String(service.id) === filters.serviceId) : services
+  const open = live.filter((service) => service.status === 'Open')
+  const calledToday = live.reduce((total, service) => total + (service.calledToday || 0), 0)
+  const liveNow = {
+    waiting: live.reduce((total, service) => total + service.waiting, 0),
+    serving: live.filter((service) => service.nowServing).length,
+    estimatedWait: open.length ? Math.round(open.reduce((total, service) => total + service.wait, 0) / open.length) : null,
+    averageWaitToday: calledToday
+      ? Math.round(live.reduce((total, service) => total + (service.averageWaitToday || 0) * (service.calledToday || 0), 0) / calledToday)
+      : null,
+  }
+
   const range = filters.from || filters.to ? `${filters.from || 'start'} to ${filters.to || 'today'}` : 'All time'
   const serviceName = services.find((service) => String(service.id) === filters.serviceId)?.name || 'All services'
 
@@ -98,11 +111,31 @@ function AdminReports({ services }) {
       {report && (
         <>
           <p className="report-meta">{report.place.name} · {range} · {serviceName} · Generated {formatTime(report.generatedAt)}</p>
-          <section className="admin-metrics" aria-label="Queue usage statistics">
+          <div className="admin-section-heading report-subheading">
+            <h2>Right now</h2>
+            <span className="admin-muted">Live numbers for {serviceName}; the dates don't apply</span>
+          </div>
+          <section className="admin-metrics" aria-label="Live queue numbers">
+            <Metric label="People waiting" value={liveNow.waiting} />
+            <Metric label={filters.serviceId ? 'Est. wait for a new arrival' : 'Avg est. wait (open services)'} value={minutes(liveNow.estimatedWait)} />
+            <Metric label="Being served" value={liveNow.serving} />
+            <Metric label="Avg wait today" value={minutes(liveNow.averageWaitToday)} />
+          </section>
+          <div className="admin-section-heading report-subheading">
+            <h2>In this report</h2>
+            <span className="admin-muted">{range} · {serviceName}</span>
+          </div>
+          <section className="admin-metrics report-metrics-top" aria-label="Queue usage statistics">
+            <Metric label="Tickets" value={report.summary.total} />
             <Metric label="People served" value={report.summary.served} />
             <Metric label="Average wait" value={minutes(report.summary.averageWaitMinutes)} />
             <Metric label="Average visit" value={minutes(report.summary.averageServiceMinutes)} />
+          </section>
+          <section className="admin-metrics" aria-label="More queue statistics">
+            <Metric label="Customers" value={report.summary.customers} />
             <Metric label="No-shows" value={report.summary.noShow} />
+            <Metric label="Left the line" value={report.summary.left} />
+            <Metric label="Removed by staff" value={report.summary.removed} />
           </section>
           <ReportTable
             title="Services"
